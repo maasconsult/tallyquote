@@ -1,0 +1,41 @@
+{
+  "actions": [],
+  "autoname": "hash",
+  "creation": "2026-08-26 00:00:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": ["job_section", "job_type", "direction", "status", "idempotency_key", "reference_section", "reference_doctype", "reference_name", "payload_json", "execution_section", "attempts", "next_retry_at", "started_at", "completed_at", "sync_log", "last_error"],
+  "fields": [
+    {"fieldname": "job_section", "fieldtype": "Section Break", "label": "Job"},
+    {"fieldname": "job_type", "fieldtype": "Select", "in_list_view": 1, "label": "Job Type", "options": "Create Sales Order\nCreate Master\nPull Masters\nVerify Mapping", "reqd": 1},
+    {"fieldname": "direction", "fieldtype": "Select", "in_list_view": 1, "label": "Direction", "options": "ERPNext to Tally\nTally to ERPNext", "reqd": 1},
+    {"default": "Pending", "fieldname": "status", "fieldtype": "Select", "in_list_view": 1, "label": "Status", "options": "Pending\nIn Progress\nRetry\nCompleted\nException\nCancelled", "reqd": 1},
+    {"fieldname": "idempotency_key", "fieldtype": "Data", "label": "Idempotency Key", "reqd": 1, "unique": 1},
+    {"fieldname": "reference_section", "fieldtype": "Section Break", "label": "Reference"},
+    {"fieldname": "reference_doctype", "fieldtype": "Link", "label": "Reference DocType", "options": "DocType"},
+    {"fieldname": "reference_name", "fieldtype": "Data", "label": "Reference Name"},
+    {"fieldname": "payload_json", "fieldtype": "Code", "label": "Payload", "options": "JSON", "read_only": 1},
+    {"fieldname": "execution_section", "fieldtype": "Section Break", "label": "Execution"},
+    {"default": "0", "fieldname": "attempts", "fieldtype": "Int", "label": "Attempts", "read_only": 1},
+    {"fieldname": "next_retry_at", "fieldtype": "Datetime", "label": "Next Retry At", "read_only": 1},
+    {"fieldname": "started_at", "fieldtype": "Datetime", "label": "Started At", "read_only": 1},
+    {"fieldname": "completed_at", "fieldtype": "Datetime", "label": "Completed At", "read_only": 1},
+    {"fieldname": "sync_log", "fieldtype": "Link", "label": "Latest Sync Log", "options": "Tally Sync Log", "read_only": 1},
+    {"fieldname": "last_error", "fieldtype": "Long Text", "label": "Last Error", "read_only": 1}
+  ],
+  "index_web_pages_for_search": 0,
+  "links": [],
+  "modified": "2026-08-26 00:00:00.000000",
+  "modified_by": "Administrator",
+  "module": "Tally Integration",
+  "name": "Tally Sync Queue",
+  "owner": "Administrator",
+  "permissions": [
+    {"create": 1, "delete": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1, "role": "Tally Integration Manager", "share": 1, "write": 1},
+    {"read": 1, "report": 1, "role": "Tally Integration User"}
+  ],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "states": [],
+  "track_changes": 1
+}

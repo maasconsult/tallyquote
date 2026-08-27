@@ -1,0 +1,2 @@
+recursive-include erpnext_tally_integration *.css *.csv *.html *.ico *.js *.json *.md *.png *.py *.svg *.txt
+
