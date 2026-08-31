@@ -2,7 +2,8 @@
 
 Installable Frappe app for ERPNext v16 and TallyPrime 7.1. V1 synchronizes submitted,
 approved ERPNext Quotations to TallyPrime as Sales Orders through TallyPrime's native XML
-HTTP interface. It does not install or require TDL.
+HTTP interface. It supports both the existing direct connector and a separately configured
+outbound Windows gateway contract for Managed Frappe Cloud. It does not install or require TDL.
 
 ## V1 behavior
 
@@ -16,6 +17,10 @@ HTTP interface. It does not install or require TDL.
   a user-facing **Tally Integration Exception**.
 - Jobs are idempotent and durable. Temporary failures use progressive retries; terminal failures
   create an exception.
+- Gateway Mode exposes authenticated POST-only V1 APIs for heartbeat, locked job leases,
+  renewal, success/failure reporting, status, reconciliation, and safe bootstrap guidance.
+- Direct-connect Mode and Gateway Mode are mutually exclusive, preventing two processors from
+  creating the same Tally business operation.
 - Cancelling or deleting a synchronized Quotation never deletes a Tally voucher automatically.
   It creates an exception instructing the assigned user to delete it manually.
 - An hourly pull discovers new Tally Customers, Stock Items, Units, and Godowns and creates or
@@ -47,6 +52,12 @@ who will work with mappings and exceptions.
 8. Set the exception owner and retry policy.
 9. Save, use **Test Connection**, then enable the integration.
 
+For Managed Frappe Cloud, disable **Enable Direct-connect Mode**, enable **Enable Gateway Mode**,
+configure the V1 timing/scope/naming fields, create a dedicated enabled System User with the
+**Tally Gateway** role, and bind it to an enabled **Tally Gateway** record. The API secret remains
+only on the future connector machine. See [Windows Connector Context](docs/CONNECTOR_CONTEXT.md)
+and [Gateway Contract](docs/gateway-contract/README.md).
+
 TallyPrime must be running, its HTTP server must be enabled on the configured port, and the
 configured company must be loaded. The ERPNext worker host must be able to reach that IP and port.
 
@@ -57,9 +68,13 @@ configured company must be loaded. The ERPNext worker host must be able to reach
 - **Tally Sync Queue**: idempotent, retryable work.
 - **Tally Sync Log**: immutable request/response evidence.
 - **Tally Integration Exception**: blocking mismatch and manual-action workflow.
+- **Tally Gateway**: company-scoped machine identity, allowed contract, and heartbeat health.
 
 Raw XML logs can contain names, addresses, and tax identifiers. Restrict the Manager role and
 apply the site's normal retention and backup policy.
+
+Gateway queue payloads are explicit allowlists and never contain credentials. Lease tokens are
+returned once to the claimant and stored only as SHA-256 digests.
 
 ## Supported Quotation mapping
 

@@ -1,0 +1,21 @@
+{
+  "contract_version": "1.0",
+  "gateway_id": "riyadh-office-01",
+  "company": "Example Company",
+  "job_id": "example-job-0001",
+  "lease_token": "example-opaque-lease-token",
+  "result": {
+    "tally_voucher_number": "QTN-2026-00001",
+    "tally_voucher_id": "9001",
+    "tally_master_id": null,
+    "tally_guid": "example-guid-0001",
+    "action": "created",
+    "processed_at_utc": "2026-08-29T10:00:10Z",
+    "message": "Sales Order accepted by Tally.",
+    "evidence": {
+      "created_count": 1,
+      "altered_count": 0,
+      "error_count": 0
+    }
+  }
+}

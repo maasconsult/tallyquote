@@ -1,0 +1,106 @@
+{
+  "export_metadata": {
+    "generated_at_utc": "2026-08-29T09:12:36Z",
+    "source_repository": "/home/mbase/frappe/frappe-bench/apps/erpnext_tally_integration",
+    "git_branch": "main",
+    "git_commit": "8d338c9420dd734eb1e309d79250e3a5818b56b4",
+    "working_tree_dirty": true
+  },
+  "product": {
+    "objective": "Submitted and approved ERPNext Sales Quotation to a gateway job to a TallyPrime Sales Order",
+    "app_name": "erpnext_tally_integration",
+    "python_namespace": "erpnext_tally_integration",
+    "app_version": "0.1.0",
+    "contract_version": "1.0",
+    "frappe_version": "16.31.0",
+    "erpnext_version": "16.32.3",
+    "tally_target": "TallyPrime 7.1"
+  },
+  "architecture": {
+    "cloud_channel": "Windows gateway to Managed Frappe Cloud over outbound HTTPS",
+    "local_channel": "Windows gateway to Tally over native XML HTTP, normally http://127.0.0.1:9000",
+    "odbc_required": false,
+    "custom_tdl_required": false,
+    "tally_to_erpnext_accounting_v1": false
+  },
+  "authentication": {
+    "scheme": "Frappe token",
+    "authorization_header_template": "token <api-key>:<api-secret>",
+    "required_role": "Tally Gateway",
+    "dedicated_enabled_system_user": true,
+    "credentials_in_export": false
+  },
+  "scope": {
+    "directions": ["ERPNext to Tally"],
+    "transaction_types": ["Sales Order"],
+    "company_source": "Stored Tally Gateway assignment cross-checked with Tally Integration Settings",
+    "request_company_is_authoritative": false
+  },
+  "endpoints_inventory": "gateway-api-inventory.json",
+  "schemas": {
+    "job": "gateway-contract/job-payload-v1.schema.json",
+    "result": "gateway-contract/result-payload-v1.schema.json",
+    "heartbeat": "gateway-contract/heartbeat-v1.schema.json"
+  },
+  "lifecycle": ["Pending", "Leased", "Processing", "Retry Pending", "Completed", "Exception", "Cancelled"],
+  "lease": {
+    "opaque_random_token": true,
+    "stored_as_sha256_digest_only": true,
+    "owner_checks": ["gateway", "integration user", "token digest", "expiry", "state"],
+    "expired_lease_recovery": true,
+    "stale_completion_rejected": true
+  },
+  "idempotency": {
+    "database_unique": true,
+    "components": ["site", "company", "transaction operation", "direction", "source doctype", "source name", "business event", "contract version"],
+    "duplicate_completion_safe": true
+  },
+  "retry": {
+    "temporary_only": true,
+    "configured_maximum": true,
+    "exponential_backoff": true,
+    "permanent_master_or_validation_retry": false
+  },
+  "required_windows_configuration": [
+    "Frappe Cloud HTTPS base URL",
+    "API key and API secret stored only with Windows machine protection",
+    "gateway identifier",
+    "ERPNext company",
+    "contract version 1.0",
+    "local Tally URL, default http://127.0.0.1:9000",
+    "local timeout and service polling policy",
+    "Windows service account/proxy/TLS trust configuration"
+  ],
+  "required_diagnostics": [
+    "connector version and startup state",
+    "heartbeat outcome",
+    "poll/claim outcome and HTTP status",
+    "job ID and idempotency key without payload secrets",
+    "lease timing without lease token",
+    "local Tally reachability/version/selected company",
+    "sanitized Tally import counts and machine error code",
+    "retry decision and next attempt time"
+  ],
+  "security": [
+    "Require HTTPS and validate the Frappe Cloud certificate",
+    "Never log Authorization headers, API secrets, lease tokens, or raw private configuration",
+    "Never place credentials in queue payloads or result evidence",
+    "Treat Tally XML as potentially sensitive business data",
+    "Use exact master names; never fuzzy-match or silently rename/delete",
+    "Bound request, response, and diagnostic sizes"
+  ],
+  "tests": {
+    "frappe_app_tests": {"count": 60, "result": "passed"},
+    "canonical_examples": {"count": 5, "result": "passed"},
+    "migration": "passed on erpnext.localhost",
+    "real_frappe_cloud": "not run",
+    "real_tallyprime_7_1": "not run"
+  },
+  "known_limitations": [
+    "No live Managed Frappe Cloud acceptance test in this environment",
+    "No live TallyPrime 7.1 XML acceptance test in this environment",
+    "No Windows service is included in this repository",
+    "V1 retention marks records eligible but never deletes audit records",
+    "Advanced batches, serials, compound UOMs, voucher classes, and company-specific custom mappings require target acceptance testing"
+  ]
+}

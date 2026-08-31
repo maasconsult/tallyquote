@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/erpnext-tally/job-payload-v1.schema.json",
+  "title": "ERPNext Tally Gateway Sales Order Job V1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract_version", "payload_version", "job_id", "idempotency_key", "job_type", "direction", "company", "target_tally_company", "source", "created_at_utc", "expires_at_utc", "transaction_date", "currency", "conversion_rate", "customer", "items", "taxes", "totals", "references", "naming", "required_masters", "extensions"],
+  "properties": {
+    "contract_version": {"const": "1.0"},
+    "payload_version": {"const": "1.0"},
+    "job_id": {"type": "string", "minLength": 1, "maxLength": 140},
+    "idempotency_key": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "job_type": {"const": "Sales Order"},
+    "direction": {"const": "ERPNext to Tally"},
+    "company": {"type": "string", "minLength": 1, "maxLength": 140},
+    "target_tally_company": {"type": "string", "minLength": 1, "maxLength": 255},
+    "source": {"$ref": "#/$defs/source"},
+    "created_at_utc": {"$ref": "#/$defs/timestamp"},
+    "expires_at_utc": {"$ref": "#/$defs/timestamp"},
+    "transaction_date": {"$ref": "#/$defs/date"},
+    "valid_until": {"oneOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]},
+    "currency": {"type": "string", "minLength": 1, "maxLength": 20},
+    "conversion_rate": {"$ref": "#/$defs/decimal"},
+    "selling_price_list": {"type": ["string", "null"], "maxLength": 140},
+    "price_list_currency": {"type": ["string", "null"], "maxLength": 20},
+    "plc_conversion_rate": {"$ref": "#/$defs/decimal"},
+    "customer": {"$ref": "#/$defs/customer"},
+    "billing_address": {"oneOf": [{"$ref": "#/$defs/address"}, {"type": "null"}]},
+    "shipping_address": {"oneOf": [{"$ref": "#/$defs/address"}, {"type": "null"}]},
+    "contact": {"oneOf": [{"$ref": "#/$defs/contact"}, {"type": "null"}]},
+    "items": {"type": "array", "minItems": 1, "maxItems": 1000, "items": {"$ref": "#/$defs/item"}},
+    "taxes_and_charges_template": {"type": ["string", "null"], "maxLength": 140},
+    "taxes": {"type": "array", "maxItems": 200, "items": {"$ref": "#/$defs/tax"}},
+    "payment_terms_template": {"type": ["string", "null"], "maxLength": 140},
+    "payment_terms": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/payment_term"}},
+    "totals": {"$ref": "#/$defs/totals"},
+    "references": {"$ref": "#/$defs/references"},
+    "terms": {"type": "string", "maxLength": 10000},
+    "naming": {"$ref": "#/$defs/naming"},
+    "required_masters": {"type": "array", "maxItems": 5000, "items": {"$ref": "#/$defs/master"}},
+    "extensions": {"type": "object", "maxProperties": 100, "additionalProperties": {"type": ["string", "integer", "boolean", "null"]}}
+  },
+  "$defs": {
+    "decimal": {"type": "string", "pattern": "^-?[0-9]+\\.[0-9]{6}$"},
+    "date": {"type": "string", "format": "date"},
+    "timestamp": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "nullableString": {"type": ["string", "null"]},
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["doctype", "name", "modified_utc", "business_event"],
+      "properties": {"doctype": {"const": "Quotation"}, "name": {"type": "string", "minLength": 1}, "modified_utc": {"$ref": "#/$defs/timestamp"}, "business_event": {"const": "approved"}}
+    },
+    "customer": {
+      "type": "object", "additionalProperties": false,
+      "required": ["erpnext_id", "name", "tally_ledger_name", "tax_id", "customer_group", "territory"],
+      "properties": {"erpnext_id": {"type": "string"}, "name": {"type": "string"}, "tally_ledger_name": {"type": "string"}, "tax_id": {"$ref": "#/$defs/nullableString"}, "customer_group": {"$ref": "#/$defs/nullableString"}, "territory": {"$ref": "#/$defs/nullableString"}}
+    },
+    "address": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "title", "type", "line1", "line2", "city", "county", "state", "postal_code", "country", "email", "phone", "tax_id"],
+      "properties": {"name": {"$ref": "#/$defs/nullableString"}, "title": {"$ref": "#/$defs/nullableString"}, "type": {"$ref": "#/$defs/nullableString"}, "line1": {"$ref": "#/$defs/nullableString"}, "line2": {"$ref": "#/$defs/nullableString"}, "city": {"$ref": "#/$defs/nullableString"}, "county": {"$ref": "#/$defs/nullableString"}, "state": {"$ref": "#/$defs/nullableString"}, "postal_code": {"$ref": "#/$defs/nullableString"}, "country": {"$ref": "#/$defs/nullableString"}, "email": {"$ref": "#/$defs/nullableString"}, "phone": {"$ref": "#/$defs/nullableString"}, "tax_id": {"$ref": "#/$defs/nullableString"}}
+    },
+    "contact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "full_name", "email", "phone"],
+      "properties": {"name": {"type": "string"}, "full_name": {"$ref": "#/$defs/nullableString"}, "email": {"$ref": "#/$defs/nullableString"}, "phone": {"$ref": "#/$defs/nullableString"}}
+    },
+    "item": {
+      "type": "object", "additionalProperties": false,
+      "required": ["row_id", "line_number", "item_code", "item_name", "tally_item_name", "description", "quantity", "stock_quantity", "unit", "erpnext_unit", "stock_unit", "conversion_factor", "rate", "net_rate", "amount", "net_amount", "base_rate", "base_net_rate", "base_amount", "base_net_amount", "discount_percentage", "discount_amount", "margin_type", "margin_rate_or_amount", "warehouse", "erpnext_warehouse", "delivery_date"],
+      "properties": {"row_id": {"type": "string"}, "line_number": {"type": "integer", "minimum": 1}, "item_code": {"type": "string"}, "item_name": {"$ref": "#/$defs/nullableString"}, "tally_item_name": {"type": "string"}, "description": {"type": "string"}, "quantity": {"$ref": "#/$defs/decimal"}, "stock_quantity": {"$ref": "#/$defs/decimal"}, "unit": {"type": "string"}, "erpnext_unit": {"type": "string"}, "stock_unit": {"type": "string"}, "conversion_factor": {"$ref": "#/$defs/decimal"}, "rate": {"$ref": "#/$defs/decimal"}, "net_rate": {"$ref": "#/$defs/decimal"}, "amount": {"$ref": "#/$defs/decimal"}, "net_amount": {"$ref": "#/$defs/decimal"}, "base_rate": {"$ref": "#/$defs/decimal"}, "base_net_rate": {"$ref": "#/$defs/decimal"}, "base_amount": {"$ref": "#/$defs/decimal"}, "base_net_amount": {"$ref": "#/$defs/decimal"}, "discount_percentage": {"$ref": "#/$defs/decimal"}, "discount_amount": {"$ref": "#/$defs/decimal"}, "margin_type": {"$ref": "#/$defs/nullableString"}, "margin_rate_or_amount": {"$ref": "#/$defs/decimal"}, "warehouse": {"type": "string"}, "erpnext_warehouse": {"$ref": "#/$defs/nullableString"}, "delivery_date": {"oneOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]}}
+    },
+    "tax": {
+      "type": "object", "additionalProperties": false,
+      "required": ["row_id", "line_number", "charge_type", "account_head", "tally_ledger_name", "description", "rate", "tax_amount", "tax_amount_after_discount", "base_tax_amount", "total", "included_in_print_rate", "add_or_deduct", "category"],
+      "properties": {"row_id": {"type": "string"}, "line_number": {"type": "integer"}, "charge_type": {"$ref": "#/$defs/nullableString"}, "account_head": {"$ref": "#/$defs/nullableString"}, "tally_ledger_name": {"$ref": "#/$defs/nullableString"}, "description": {"$ref": "#/$defs/nullableString"}, "rate": {"$ref": "#/$defs/decimal"}, "tax_amount": {"$ref": "#/$defs/decimal"}, "tax_amount_after_discount": {"$ref": "#/$defs/decimal"}, "base_tax_amount": {"$ref": "#/$defs/decimal"}, "total": {"$ref": "#/$defs/decimal"}, "included_in_print_rate": {"type": "boolean"}, "add_or_deduct": {"$ref": "#/$defs/nullableString"}, "category": {"$ref": "#/$defs/nullableString"}}
+    },
+    "payment_term": {
+      "type": "object", "additionalProperties": false,
+      "required": ["row_id", "payment_term", "description", "due_date", "invoice_portion", "payment_amount"],
+      "properties": {"row_id": {"type": "string"}, "payment_term": {"$ref": "#/$defs/nullableString"}, "description": {"$ref": "#/$defs/nullableString"}, "due_date": {"oneOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]}, "invoice_portion": {"$ref": "#/$defs/decimal"}, "payment_amount": {"$ref": "#/$defs/decimal"}}
+    },
+    "totals": {
+      "type": "object", "additionalProperties": false,
+      "required": ["total_quantity", "net_total", "total_taxes_and_charges", "discount_amount", "additional_discount_percentage", "apply_discount_on", "grand_total", "rounding_adjustment", "rounded_total", "base_grand_total"],
+      "properties": {"total_quantity": {"$ref": "#/$defs/decimal"}, "net_total": {"$ref": "#/$defs/decimal"}, "total_taxes_and_charges": {"$ref": "#/$defs/decimal"}, "discount_amount": {"$ref": "#/$defs/decimal"}, "additional_discount_percentage": {"$ref": "#/$defs/decimal"}, "apply_discount_on": {"$ref": "#/$defs/nullableString"}, "grand_total": {"$ref": "#/$defs/decimal"}, "rounding_adjustment": {"$ref": "#/$defs/decimal"}, "rounded_total": {"$ref": "#/$defs/decimal"}, "base_grand_total": {"$ref": "#/$defs/decimal"}}
+    },
+    "references": {
+      "type": "object", "additionalProperties": false,
+      "required": ["customer_reference", "order_type", "campaign", "source", "shipping_rule"],
+      "properties": {"customer_reference": {"$ref": "#/$defs/nullableString"}, "order_type": {"$ref": "#/$defs/nullableString"}, "campaign": {"$ref": "#/$defs/nullableString"}, "source": {"$ref": "#/$defs/nullableString"}, "shipping_rule": {"$ref": "#/$defs/nullableString"}}
+    },
+    "naming": {
+      "type": "object", "additionalProperties": false,
+      "required": ["preserve_source_name", "voucher_number", "reference", "voucher_type", "remote_id"],
+      "properties": {"preserve_source_name": {"type": "boolean"}, "voucher_number": {"$ref": "#/$defs/nullableString"}, "reference": {"type": "string"}, "voucher_type": {"type": "string"}, "remote_id": {"type": "string", "format": "uuid"}}
+    },
+    "master": {
+      "type": "object", "additionalProperties": false,
+      "required": ["master_type", "erpnext_field", "erpnext_value", "expected_tally_name", "source_row"],
+      "properties": {"master_type": {"type": "string"}, "erpnext_field": {"type": "string"}, "erpnext_value": {"type": "string"}, "expected_tally_name": {"type": "string"}, "source_row": {"$ref": "#/$defs/nullableString"}}
+    }
+  }
+}

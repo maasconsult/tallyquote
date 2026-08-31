@@ -28,6 +28,12 @@ def create_exception(
     differences: dict[str, Any] | None = None,
     recommended_action: str | None = None,
     severity: str = "Blocking",
+    error_code: str | None = None,
+    erpnext_field: str | None = None,
+    erpnext_value: str | None = None,
+    expected_tally_name: str | None = None,
+    tally_result: str | None = None,
+    source_row: str | None = None,
 ) -> str:
     filters: dict[str, Any] = {
         "exception_type": exception_type,
@@ -43,6 +49,18 @@ def create_exception(
             filters[key] = value
     existing = frappe.db.get_value("Tally Integration Exception", filters, "name")
     if existing:
+        frappe.db.set_value(
+            "Tally Integration Exception",
+            existing,
+            {
+                "details": str(details)[:2000],
+                "error_code": error_code,
+                "field_differences": json.dumps(differences or {}, indent=2, default=str)[:10000],
+                "recommended_action": recommended_action,
+                "tally_result": tally_result,
+            },
+            update_modified=False,
+        )
         return existing
 
     settings = get_settings()
@@ -53,14 +71,20 @@ def create_exception(
             "status": "Open",
             "severity": severity,
             "assigned_to": settings.exception_user,
+            "error_code": error_code,
             "master_type": master_type,
+            "erpnext_field": erpnext_field,
             "erpnext_name": erpnext_name,
+            "erpnext_value": erpnext_value,
             "tally_name": tally_name,
+            "expected_tally_name": expected_tally_name,
+            "tally_result": tally_result,
+            "source_row": source_row,
             "reference_doctype": reference_doctype,
             "reference_name": reference_name,
             "queue_entry": queue_entry,
             "mapping": mapping,
-            "details": details,
+            "details": str(details)[:2000],
             "field_differences": json.dumps(differences or {}, indent=2, default=str),
             "recommended_action": recommended_action,
         }

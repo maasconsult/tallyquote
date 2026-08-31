@@ -85,7 +85,12 @@ def export_object_xml(company: str, subtype: str, name: str, fields: Iterable[st
     return _xml(envelope)
 
 
-def import_master_xml(company: str, master_type: str, values: Mapping[str, Any]) -> str:
+def import_master_xml(
+    company: str,
+    master_type: str,
+    values: Mapping[str, Any],
+    action: str = "Create",
+) -> str:
     envelope, body = _base_envelope("Import", "Data", "All Masters")
     desc = _add(body, "DESC")
     variables = _add(desc, "STATICVARIABLES")
@@ -98,10 +103,11 @@ def import_master_xml(company: str, master_type: str, values: Mapping[str, Any])
         "Customer": "LEDGER",
         "Account": "LEDGER",
         "Item": "STOCKITEM",
+        "Stock Group": "STOCKGROUP",
         "UOM": "UNIT",
         "Warehouse": "GODOWN",
     }[master_type]
-    master = _add(message, tag, NAME=str(values["name"]), ACTION="Create")
+    master = _add(message, tag, NAME=str(values["name"]), ACTION=action)
     _add(master, "NAME", values["name"])
 
     if master_type in {"Customer", "Account"}:
@@ -136,15 +142,22 @@ def import_master_xml(company: str, master_type: str, values: Mapping[str, Any])
 
     elif master_type == "UOM":
         _add(master, "ISSIMPLEUNIT", True)
+        if values.get("original_name"):
+            _add(master, "ORIGINALNAME", values["original_name"])
         _add(master, "DECIMALPLACES", int(values.get("decimal_places", 2)))
 
     elif master_type == "Warehouse":
-        _add(master, "PARENT", values.get("parent") or "Primary")
+        if values.get("parent"):
+            _add(master, "PARENT", values["parent"])
+
+    elif master_type == "Stock Group":
+        if values.get("parent"):
+            _add(master, "PARENT", values["parent"])
 
     return _xml(envelope)
 
 
-def sales_order_xml(company: str, order: Mapping[str, Any]) -> str:
+def sales_order_xml(company: str, order: Mapping[str, Any], action: str = "Create") -> str:
     envelope, body = _base_envelope("Import", "Data", "Vouchers")
     desc = _add(body, "DESC")
     variables = _add(desc, "STATICVARIABLES")
@@ -152,14 +165,21 @@ def sales_order_xml(company: str, order: Mapping[str, Any]) -> str:
     _add(variables, "IMPORTDUPS", "@@DUPIGNORE")
     data = _add(body, "DATA")
     message = _add(data, "TALLYMESSAGE", **{"xmlns:UDF": "TallyUDF"})
-    voucher = _add(
-        message,
-        "VOUCHER",
-        REMOTEID=str(order["remote_id"]),
-        VCHTYPE=str(order["voucher_type"]),
-        ACTION="Create",
-        OBJVIEW="Invoice Voucher View",
-    )
+    attributes = {
+        "REMOTEID": str(order["remote_id"]),
+        "VCHTYPE": str(order["voucher_type"]),
+        "ACTION": action,
+        "OBJVIEW": "Invoice Voucher View",
+    }
+    if action == "Alter":
+        attributes.update(
+            {
+                "DATE": _date(order["date"]),
+                "TAGNAME": "Voucher Number",
+                "TAGVALUE": str(order["number"]),
+            }
+        )
+    voucher = _add(message, "VOUCHER", **attributes)
 
     _add(voucher, "DATE", _date(order["date"]))
     _add(voucher, "EFFECTIVEDATE", _date(order.get("delivery_date") or order["date"]))
@@ -201,6 +221,7 @@ def sales_order_xml(company: str, order: Mapping[str, Any]) -> str:
     _add(party_entry, "LEDGERNAME", order["party_name"])
     _add(party_entry, "ISDEEMEDPOSITIVE", True)
     _add(party_entry, "ISPARTYLEDGER", True)
+    _add(party_entry, "ISLASTDEEMEDPOSITIVE", True)
     _add(party_entry, "AMOUNT", _number(-Decimal(str(order["grand_total"]))))
 
     for item in order["items"]:
@@ -228,6 +249,7 @@ def sales_order_xml(company: str, order: Mapping[str, Any]) -> str:
         _add(allocation, "LEDGERNAME", item["sales_ledger"])
         _add(allocation, "ISDEEMEDPOSITIVE", False)
         _add(allocation, "AMOUNT", _number(item["amount"]))
+        _add_cost_center_allocation(allocation, order.get("cost_center"), item["amount"])
 
     for ledger in order.get("ledger_entries") or []:
         entry = _add(voucher, "LEDGERENTRIES.LIST")
@@ -235,5 +257,16 @@ def sales_order_xml(company: str, order: Mapping[str, Any]) -> str:
         is_positive = Decimal(str(ledger["amount"])) < 0
         _add(entry, "ISDEEMEDPOSITIVE", is_positive)
         _add(entry, "AMOUNT", _number(ledger["amount"]))
+        _add_cost_center_allocation(entry, order.get("cost_center"), ledger["amount"])
 
     return _xml(envelope)
+
+
+def _add_cost_center_allocation(parent, cost_center: str | None, amount: Any):
+    if not cost_center:
+        return
+    category = _add(parent, "CATEGORYALLOCATIONS.LIST")
+    _add(category, "CATEGORY", "Primary Cost Category")
+    allocation = _add(category, "COSTCENTREALLOCATIONS.LIST")
+    _add(allocation, "NAME", cost_center)
+    _add(allocation, "AMOUNT", _number(amount))

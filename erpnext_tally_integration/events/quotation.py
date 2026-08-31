@@ -1,18 +1,34 @@
 import frappe
 
 from erpnext_tally_integration.services.exceptions import create_exception
+from erpnext_tally_integration.services.eligibility import quotation_eligibility
 from erpnext_tally_integration.services.queue import enqueue_quotation
-from erpnext_tally_integration.services.settings import get_settings
+
+
+def before_validate(doc, method=None):
+    """Guarantee a configured default tax template even for mobile-created quotes."""
+    if doc.docstatus or doc.taxes_and_charges or doc.get("taxes") or not doc.company:
+        return
+
+    template = frappe.db.get_value(
+        "Sales Taxes and Charges Template",
+        {"company": doc.company, "is_default": 1, "disabled": 0},
+        "name",
+    )
+    if not template:
+        return
+
+    from erpnext.controllers.accounts_controller import get_taxes_and_charges
+
+    doc.taxes_and_charges = template
+    doc.extend(
+        "taxes",
+        get_taxes_and_charges("Sales Taxes and Charges Template", template),
+    )
 
 
 def _qualifies(doc) -> bool:
-    settings = get_settings()
-    workflow_state = (getattr(doc, "workflow_state", None) or "").strip()
-    return (
-        settings.enabled
-        and doc.docstatus == 1
-        and (not settings.approved_states or workflow_state in settings.approved_states)
-    )
+    return quotation_eligibility(doc).eligible
 
 
 def _queue_if_approved(doc):
@@ -49,4 +65,3 @@ def on_cancel(doc, method=None):
 
 def on_trash(doc, method=None):
     _deletion_exception(doc, "deleted")
-

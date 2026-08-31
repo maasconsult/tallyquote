@@ -1,0 +1,60 @@
+{
+ "app": "erpnext_tally_integration",
+ "charts": [
+  {
+   "chart_name": "Quotation Outcomes",
+   "label": "Quotation Outcomes"
+  }
+ ],
+ "content": "[{\"id\":\"quotation-header\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Quotation</b></span>\",\"col\":12}},{\"id\":\"quotation-list\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Quotations\",\"col\":3}},{\"id\":\"new-quotation\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"New Quotation\",\"col\":3}},{\"id\":\"customers\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Customers\",\"col\":3}},{\"id\":\"items\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Items\",\"col\":3}},{\"id\":\"quotation-metrics\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Quote Performance</b></span>\",\"col\":12}},{\"id\":\"total-quotes\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Total Quotes\",\"col\":4}},{\"id\":\"won-quotes\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Won Quotes\",\"col\":4}},{\"id\":\"lost-quotes\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Lost Quotes\",\"col\":4}},{\"id\":\"quotation-outcomes\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Quotation Outcomes\",\"col\":12}}]",
+ "creation": "2026-08-27 00:00:00.000000",
+ "custom_blocks": [],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "file-text",
+ "idx": 0,
+ "is_hidden": 0,
+ "label": "Quotation Workspace",
+ "links": [],
+ "modified": "2026-08-28 23:59:59.000000",
+ "modified_by": "Administrator",
+ "module": "Tally Integration",
+ "name": "Quotation Workspace",
+ "number_cards": [
+  {
+   "label": "Total Quotes",
+   "number_card_name": "Total Quotes"
+  },
+  {
+   "label": "Won Quotes",
+   "number_card_name": "Won Quotes"
+  },
+  {
+   "label": "Lost Quotes",
+   "number_card_name": "Lost Quotes"
+  }
+ ],
+ "owner": "Administrator",
+ "parent_page": "Selling",
+ "public": 1,
+ "quick_lists": [],
+ "restrict_to_domain": "",
+ "roles": [
+  {"role": "Sales User"},
+  {"role": "Sales Manager"},
+  {"role": "Tally Integration User"},
+  {"role": "Tally Integration Manager"},
+  {"role": "System Manager"}
+ ],
+ "sequence_id": 1,
+ "shortcuts": [
+  {"color": "Blue", "doc_view": "List", "label": "Quotations", "link_to": "Quotation", "type": "DocType"},
+  {"color": "Green", "doc_view": "New", "label": "New Quotation", "link_to": "Quotation", "type": "DocType"},
+  {"color": "Grey", "doc_view": "List", "label": "Customers", "link_to": "Customer", "type": "DocType"},
+  {"color": "Orange", "doc_view": "List", "label": "Items", "link_to": "Item", "type": "DocType"}
+ ],
+ "title": "Quotation Workspace",
+ "type": "Workspace"
+}

@@ -1,0 +1,11 @@
+{
+  "contract_version": "1.0",
+  "gateway_id": "riyadh-office-01",
+  "company": "Example Company",
+  "job_id": "example-job-0001",
+  "lease_token": "example-opaque-lease-token",
+  "error_category": "Temporary",
+  "error_code": "TALLY_CONNECTION_TIMEOUT",
+  "message": "Tally did not respond before the local timeout.",
+  "retry_after_seconds": 300
+}

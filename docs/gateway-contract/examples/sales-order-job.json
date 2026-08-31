@@ -1,0 +1,165 @@
+{
+  "contract_version": "1.0",
+  "payload_version": "1.0",
+  "job_id": "example-job-0001",
+  "idempotency_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "job_type": "Sales Order",
+  "direction": "ERPNext to Tally",
+  "company": "Example Company",
+  "target_tally_company": "Example Tally Company",
+  "source": {
+    "doctype": "Quotation",
+    "name": "QTN-2026-00001",
+    "modified_utc": "2026-08-29T09:55:00Z",
+    "business_event": "approved"
+  },
+  "created_at_utc": "2026-08-29T09:56:00Z",
+  "expires_at_utc": "2026-09-05T09:56:00Z",
+  "transaction_date": "2026-08-29",
+  "valid_until": "2026-09-05",
+  "currency": "SAR",
+  "conversion_rate": "1.000000",
+  "selling_price_list": "Standard Selling",
+  "price_list_currency": "SAR",
+  "plc_conversion_rate": "1.000000",
+  "customer": {
+    "erpnext_id": "CUST-0001",
+    "name": "Example Customer",
+    "tally_ledger_name": "Example Customer",
+    "tax_id": "300000000000003",
+    "customer_group": "Commercial",
+    "territory": "Saudi Arabia"
+  },
+  "billing_address": {
+    "name": "Example Customer-Billing",
+    "title": "Example Customer",
+    "type": "Billing",
+    "line1": "Example Street 1",
+    "line2": null,
+    "city": "Riyadh",
+    "county": null,
+    "state": "Riyadh",
+    "postal_code": "12345",
+    "country": "Saudi Arabia",
+    "email": "accounts@example.invalid",
+    "phone": "+966000000000",
+    "tax_id": null
+  },
+  "shipping_address": null,
+  "contact": {
+    "name": "Example Contact",
+    "full_name": "Example Contact",
+    "email": "buyer@example.invalid",
+    "phone": "+966000000001"
+  },
+  "items": [
+    {
+      "row_id": "example-item-row-1",
+      "line_number": 1,
+      "item_code": "ITEM-001",
+      "item_name": "Consulting Service",
+      "tally_item_name": "Consulting Service",
+      "description": "Implementation service",
+      "quantity": "2.000000",
+      "stock_quantity": "2.000000",
+      "unit": "Nos",
+      "erpnext_unit": "Nos",
+      "stock_unit": "Nos",
+      "conversion_factor": "1.000000",
+      "rate": "100.000000",
+      "net_rate": "90.000000",
+      "amount": "200.000000",
+      "net_amount": "180.000000",
+      "base_rate": "100.000000",
+      "base_net_rate": "90.000000",
+      "base_amount": "200.000000",
+      "base_net_amount": "180.000000",
+      "discount_percentage": "10.000000",
+      "discount_amount": "20.000000",
+      "margin_type": null,
+      "margin_rate_or_amount": "0.000000",
+      "warehouse": "Main Location",
+      "erpnext_warehouse": "Stores - EC",
+      "delivery_date": "2026-09-02"
+    }
+  ],
+  "taxes_and_charges_template": "VAT 15% - EC",
+  "taxes": [
+    {
+      "row_id": "example-tax-row-1",
+      "line_number": 1,
+      "charge_type": "On Net Total",
+      "account_head": "VAT 15% - EC",
+      "tally_ledger_name": "VAT 15%",
+      "description": "VAT",
+      "rate": "15.000000",
+      "tax_amount": "27.000000",
+      "tax_amount_after_discount": "27.000000",
+      "base_tax_amount": "27.000000",
+      "total": "207.000000",
+      "included_in_print_rate": false,
+      "add_or_deduct": "Add",
+      "category": "Total"
+    }
+  ],
+  "payment_terms_template": null,
+  "payment_terms": [],
+  "totals": {
+    "total_quantity": "2.000000",
+    "net_total": "180.000000",
+    "total_taxes_and_charges": "27.000000",
+    "discount_amount": "20.000000",
+    "additional_discount_percentage": "10.000000",
+    "apply_discount_on": "Net Total",
+    "grand_total": "207.000000",
+    "rounding_adjustment": "0.000000",
+    "rounded_total": "207.000000",
+    "base_grand_total": "207.000000"
+  },
+  "references": {
+    "customer_reference": "PO-EXAMPLE-1",
+    "order_type": "Sales",
+    "campaign": null,
+    "source": null,
+    "shipping_rule": null
+  },
+  "terms": "Net 30 days",
+  "naming": {
+    "preserve_source_name": true,
+    "voucher_number": "QTN-2026-00001",
+    "reference": "QTN-2026-00001",
+    "voucher_type": "Sales Order",
+    "remote_id": "d188854e-9eae-53b0-8a61-84449077a606"
+  },
+  "required_masters": [
+    {
+      "master_type": "Customer",
+      "erpnext_field": "party_name",
+      "erpnext_value": "Example Customer",
+      "expected_tally_name": "Example Customer",
+      "source_row": null
+    },
+    {
+      "master_type": "Item",
+      "erpnext_field": "items.item_code",
+      "erpnext_value": "Consulting Service",
+      "expected_tally_name": "Consulting Service",
+      "source_row": "example-item-row-1"
+    },
+    {
+      "master_type": "Unit",
+      "erpnext_field": "items.uom",
+      "erpnext_value": "Nos",
+      "expected_tally_name": "Nos",
+      "source_row": "example-item-row-1"
+    },
+    {
+      "master_type": "Tax Ledger",
+      "erpnext_field": "taxes.account_head",
+      "erpnext_value": "VAT 15%",
+      "expected_tally_name": "VAT 15%",
+      "source_row": "example-tax-row-1"
+    }
+  ],
+  "extensions": {}
+}

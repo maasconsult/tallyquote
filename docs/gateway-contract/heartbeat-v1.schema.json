@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/erpnext-tally/heartbeat-v1.schema.json",
+  "title": "Tally Gateway Heartbeat V1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract_version", "gateway_id", "company", "connector_version", "tally_reachable"],
+  "properties": {
+    "contract_version": {"const": "1.0"},
+    "gateway_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$"},
+    "company": {"type": "string", "minLength": 1, "maxLength": 140},
+    "connector_version": {"type": "string", "minLength": 1, "maxLength": 50},
+    "tally_reachable": {"type": "boolean"},
+    "tally_version": {"type": ["string", "null"], "maxLength": 50},
+    "selected_tally_company": {"type": ["string", "null"], "maxLength": 255},
+    "last_successful_poll": {"type": ["string", "null"], "format": "date-time"},
+    "health_summary": {"type": ["string", "null"], "maxLength": 500}
+  }
+}

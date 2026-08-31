@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/erpnext-tally/result-payload-v1.schema.json",
+  "title": "Tally Gateway Result Report V1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract_version", "gateway_id", "company", "job_id", "lease_token"],
+  "properties": {
+    "contract_version": {"const": "1.0"},
+    "gateway_id": {"type": "string", "minLength": 3, "maxLength": 64},
+    "company": {"type": "string", "minLength": 1, "maxLength": 140},
+    "job_id": {"type": "string", "minLength": 1, "maxLength": 140},
+    "lease_token": {"type": "string", "minLength": 16, "maxLength": 200},
+    "result": {
+      "type": "object", "additionalProperties": false,
+      "required": ["tally_voucher_number", "tally_voucher_id", "tally_master_id", "tally_guid", "action", "processed_at_utc", "message", "evidence"],
+      "properties": {"tally_voucher_number": {"type": ["string", "null"]}, "tally_voucher_id": {"type": ["string", "null"]}, "tally_master_id": {"type": ["string", "null"]}, "tally_guid": {"type": ["string", "null"]}, "action": {"enum": ["created", "altered", "already_exists"]}, "processed_at_utc": {"type": "string", "format": "date-time"}, "message": {"type": ["string", "null"], "maxLength": 1000}, "evidence": {"type": "object", "maxProperties": 20, "additionalProperties": {"type": ["string", "integer", "boolean", "null"]}}}
+    },
+    "error_category": {"enum": ["Temporary", "Validation", "Master Data"]},
+    "error_code": {"type": "string", "minLength": 1, "maxLength": 100},
+    "message": {"type": "string", "maxLength": 1000},
+    "retry_after_seconds": {"type": "integer", "minimum": 1, "maximum": 86400},
+    "master_mismatch": {
+      "type": "object", "additionalProperties": false,
+      "required": ["master_type", "erpnext_field", "erpnext_value", "expected_tally_name", "tally_name", "tally_result", "source_document", "source_row", "machine_error_code", "required_user_action"],
+      "properties": {"master_type": {"type": "string"}, "erpnext_field": {"type": "string"}, "erpnext_value": {"type": "string"}, "expected_tally_name": {"type": ["string", "null"]}, "tally_name": {"type": ["string", "null"]}, "tally_result": {"type": "string"}, "source_document": {"type": "string"}, "source_row": {"type": ["string", "null"]}, "machine_error_code": {"type": "string"}, "required_user_action": {"type": "string"}}
+    }
+  },
+  "oneOf": [
+    {"required": ["result"]},
+    {"required": ["error_category", "error_code", "message", "retry_after_seconds"], "properties": {"error_category": {"const": "Temporary"}}},
+    {"required": ["error_category", "error_code", "message"], "not": {"required": ["retry_after_seconds"]}, "properties": {"error_category": {"enum": ["Validation", "Master Data"]}}}
+  ]
+}

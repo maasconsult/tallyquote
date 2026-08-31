@@ -1,0 +1,21 @@
+{
+  "contract_version": "1.0",
+  "base_url": "https://<frappe-site>",
+  "transport": "HTTPS",
+  "authentication": "Frappe token authentication for an enabled user assigned the Tally Gateway role and gateway record",
+  "response_envelope_location": "message",
+  "implementation": "erpnext_tally_integration/gateway_api/v1.py",
+  "authorization_implementation": "erpnext_tally_integration/services/gateway/security.py",
+  "endpoints": [
+    {"name": "validate_gateway", "method": "POST", "path": "/api/method/erpnext_tally_integration.gateway_api.v1.validate_gateway", "purpose": "Validate pre-provisioned gateway assignment and scope"},
+    {"name": "heartbeat", "method": "POST", "path": "/api/method/erpnext_tally_integration.gateway_api.v1.heartbeat", "purpose": "Record connector and local Tally health"},
+    {"name": "claim", "method": "POST", "path": "/api/method/erpnext_tally_integration.gateway_api.v1.claim", "purpose": "Lease pending Sales Order jobs"},
+    {"name": "renew_lease", "method": "POST", "path": "/api/method/erpnext_tally_integration.gateway_api.v1.renew_lease", "purpose": "Extend an active owned lease"},
+    {"name": "complete", "method": "POST", "path": "/api/method/erpnext_tally_integration.gateway_api.v1.complete", "purpose": "Report successful Tally processing idempotently"},
+    {"name": "retryable_failure", "method": "POST", "path": "/api/method/erpnext_tally_integration.gateway_api.v1.retryable_failure", "purpose": "Schedule a bounded retry for a temporary failure"},
+    {"name": "permanent_failure", "method": "POST", "path": "/api/method/erpnext_tally_integration.gateway_api.v1.permanent_failure", "purpose": "Create a non-retrying validation/master exception"},
+    {"name": "job_status", "method": "POST", "path": "/api/method/erpnext_tally_integration.gateway_api.v1.job_status", "purpose": "Read one in-scope job status"},
+    {"name": "reconciliation_status", "method": "POST", "path": "/api/method/erpnext_tally_integration.gateway_api.v1.reconciliation_status", "purpose": "Read bounded in-scope reconciliation state"},
+    {"name": "bootstrap", "method": "POST", "path": "/api/method/erpnext_tally_integration.gateway_api.v1.bootstrap", "purpose": "Return safe connector guidance without credentials"}
+  ]
+}

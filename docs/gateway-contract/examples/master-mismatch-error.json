@@ -1,0 +1,22 @@
+{
+  "contract_version": "1.0",
+  "gateway_id": "riyadh-office-01",
+  "company": "Example Company",
+  "job_id": "example-job-0001",
+  "lease_token": "example-opaque-lease-token",
+  "error_category": "Master Data",
+  "error_code": "STOCK_ITEM_NOT_FOUND",
+  "message": "The exact stock item name was not found in Tally.",
+  "master_mismatch": {
+    "master_type": "Stock Item",
+    "erpnext_field": "items.item_code",
+    "erpnext_value": "Consulting Service",
+    "expected_tally_name": "Consulting Service",
+    "tally_name": null,
+    "tally_result": "No exact-name stock item matched.",
+    "source_document": "QTN-2026-00001",
+    "source_row": "example-item-row-1",
+    "machine_error_code": "STOCK_ITEM_NOT_FOUND",
+    "required_user_action": "Create or correct the stock item in Tally, then retry the exception manually. Do not rename or delete records automatically."
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "contract_version": "1.0",
+  "gateway_id": "riyadh-office-01",
+  "company": "Example Company",
+  "connector_version": "1.0.0",
+  "tally_reachable": true,
+  "tally_version": "TallyPrime 7.1",
+  "selected_tally_company": "Example Tally Company",
+  "last_successful_poll": "2026-08-29T09:59:30Z",
+  "health_summary": "Tally HTTP endpoint reachable; company selected."
+}

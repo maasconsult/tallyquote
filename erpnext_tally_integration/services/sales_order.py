@@ -8,15 +8,16 @@ from frappe import _
 from frappe.utils import flt, now_datetime, strip_html
 
 from erpnext_tally_integration.services.client import TallyClient, TallyImportError
+from erpnext_tally_integration.services.eligibility import quotation_eligibility
 from erpnext_tally_integration.services.exceptions import block_with_exception
 from erpnext_tally_integration.services.logging import create_sync_log
 from erpnext_tally_integration.services.masters import (
-    display_name,
     ensure_configured_ledger,
     ensure_master,
 )
 from erpnext_tally_integration.services.settings import get_settings
-from erpnext_tally_integration.services.xml_builder import sales_order_xml
+from erpnext_tally_integration.services.response import parse_export_objects
+from erpnext_tally_integration.services.xml_builder import export_collection_xml, sales_order_xml
 
 
 def _address_values(name: str | None) -> dict:
@@ -33,49 +34,35 @@ def _address_values(name: str | None) -> dict:
     }
 
 
+def _sales_user_cost_center(doc, settings) -> tuple[str | None, str]:
+    user = frappe.db.get_value(
+        "User", doc.owner, ["full_name", "username"], as_dict=True
+    )
+    display = (user.full_name if user else None) or doc.owner
+    candidates = {
+        value.strip().casefold()
+        for value in (display, user.username if user else None, doc.owner)
+        if value and value.strip()
+    }
+    request = export_collection_xml(settings.company, "CostCentre", ("Name",))
+    response, _duration = TallyClient(settings).post(request)
+    for cost_center in parse_export_objects(response, ("COSTCENTRE",)):
+        name = cost_center.get("NAME", "").strip()
+        if name.casefold() in candidates:
+            return name, display
+    return None, display
+
+
 def _validate_quotation(doc, settings):
-    if doc.docstatus != 1:
+    eligibility = quotation_eligibility(doc, settings)
+    if not eligibility.eligible:
         block_with_exception(
             "Validation",
-            _("Quotation {0} is not submitted.").format(doc.name),
+            _("Quotation {0} is not eligible: {1}").format(doc.name, eligibility.message),
             reference_doctype="Quotation",
             reference_name=doc.name,
-            recommended_action="Submit and approve the quotation before retrying.",
-        )
-    workflow_state = (getattr(doc, "workflow_state", None) or "").strip()
-    if settings.approved_states and workflow_state not in settings.approved_states:
-        block_with_exception(
-            "Validation",
-            _("Quotation workflow state {0} is not configured as approved.").format(
-                workflow_state or "(empty)"
-            ),
-            reference_doctype="Quotation",
-            reference_name=doc.name,
-            recommended_action="Approve the quotation or update the approved workflow states.",
-        )
-    if doc.quotation_to != "Customer" or not doc.party_name:
-        block_with_exception(
-            "Validation",
-            _("Only customer quotations can be synchronized as Tally Sales Orders."),
-            reference_doctype="Quotation",
-            reference_name=doc.name,
-        )
-    if not doc.items:
-        block_with_exception(
-            "Validation",
-            _("Quotation has no items."),
-            reference_doctype="Quotation",
-            reference_name=doc.name,
-        )
-    if doc.company != settings.erpnext_company:
-        block_with_exception(
-            "Validation",
-            _("Quotation company {0} does not match configured ERPNext company {1}.").format(
-                doc.company, settings.erpnext_company
-            ),
-            reference_doctype="Quotation",
-            reference_name=doc.name,
-            recommended_action="Use the matching integration settings/company before retrying.",
+            differences={"error_code": eligibility.code},
+            recommended_action="Correct the quotation eligibility issue and retry manually.",
         )
 
 
@@ -138,6 +125,17 @@ def build_order_payload(doc, queue_entry: str | None = None) -> dict:
 
     grand_total = Decimal(str(doc.rounded_total or doc.grand_total))
     difference = grand_total - item_total - ledger_total
+    rounding_adjustment = Decimal(str(getattr(doc, "rounding_adjustment", None) or 0))
+    if difference and abs(difference - rounding_adjustment) <= Decimal("0.01"):
+        round_off_account = frappe.db.get_value(
+            "Company", settings.erpnext_company, "round_off_account"
+        )
+        if round_off_account:
+            account = frappe.get_doc("Account", round_off_account)
+            account_mapping = ensure_master(account, queue_entry=queue_entry)
+            ledger_entries.append({"name": account_mapping.tally_name, "amount": difference})
+            ledger_total += difference
+            difference = grand_total - item_total - ledger_total
     if abs(difference) > Decimal("0.01"):
         block_with_exception(
             "Validation",
@@ -158,6 +156,12 @@ def build_order_payload(doc, queue_entry: str | None = None) -> dict:
 
     address = _address_values(doc.customer_address or doc.shipping_address_name)
     tax_id = getattr(doc, "tax_id", None) or getattr(customer, "tax_id", None)
+    cost_center, sales_user = _sales_user_cost_center(doc, settings)
+    narration = strip_html(doc.terms or "").strip()
+    if not cost_center:
+        narration = "\n".join(
+            value for value in (narration, _("Sales User: {0}").format(sales_user)) if value
+        )
     remote_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"erpnext://Quotation/{doc.name}"))
     return {
         "remote_id": remote_id,
@@ -172,7 +176,8 @@ def build_order_payload(doc, queue_entry: str | None = None) -> dict:
         "tax_id": tax_id,
         "shipping_rule": getattr(doc, "shipping_rule", None),
         "shipping_address_name": doc.shipping_address_name,
-        "narration": strip_html(doc.terms or ""),
+        "narration": narration,
+        "cost_center": cost_center,
         "items": items,
         "ledger_entries": ledger_entries,
         "grand_total": grand_total,
@@ -184,13 +189,14 @@ def create_sales_order(quotation_name: str, queue_entry: str | None = None):
     settings = get_settings()
     quotation = frappe.get_doc("Quotation", quotation_name)
     payload = build_order_payload(quotation, queue_entry)
-    request = sales_order_xml(settings.company, payload)
+    action = "Alter" if quotation.tally_voucher_id else "Create"
+    request = sales_order_xml(settings.company, payload, action=action)
     client = TallyClient(settings)
     try:
         result, duration = client.import_xml(request)
     except TallyImportError as exc:
         log = create_sync_log(
-            operation="Create Sales Order",
+            operation=f"{action} Sales Order",
             direction="ERPNext to Tally",
             status="Failed",
             reference_doctype="Quotation",
@@ -210,7 +216,7 @@ def create_sales_order(quotation_name: str, queue_entry: str | None = None):
         raise
 
     log = create_sync_log(
-        operation="Create Sales Order",
+        operation=f"{action} Sales Order",
         direction="ERPNext to Tally",
         status="Success",
         reference_doctype="Quotation",

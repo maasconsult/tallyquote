@@ -7,6 +7,8 @@ from frappe.utils import cint
 @dataclass(frozen=True)
 class IntegrationSettings:
     enabled: bool
+    direct_connect_enabled: bool
+    gateway_mode_enabled: bool
     host: str
     port: int
     timeout: int
@@ -26,6 +28,19 @@ class IntegrationSettings:
     max_retries: int
     retry_delay_minutes: int
     exception_user: str | None
+    contract_version: str
+    heartbeat_interval_seconds: int
+    gateway_offline_threshold_seconds: int
+    polling_interval_seconds: int
+    job_lease_seconds: int
+    maximum_batch_size: int
+    retry_backoff_multiplier: int
+    job_retention_days: int
+    log_retention_days: int
+    preserve_quotation_name: bool
+    supported_directions: frozenset[str]
+    supported_transaction_types: frozenset[str]
+    custom_payload_fields: tuple[str, ...]
 
     @property
     def endpoint(self) -> str:
@@ -35,6 +50,16 @@ class IntegrationSettings:
                 return host
             return f"{host}:{self.port}"
         return f"http://{host}:{self.port}"
+
+    @property
+    def active_mode(self) -> str:
+        if not self.enabled:
+            return "Disabled"
+        if self.gateway_mode_enabled:
+            return "Gateway"
+        if self.direct_connect_enabled:
+            return "Direct Connect"
+        return "Disabled"
 
 
 def get_settings() -> IntegrationSettings:
@@ -46,6 +71,12 @@ def get_settings() -> IntegrationSettings:
     )
     return IntegrationSettings(
         enabled=bool(doc.enabled),
+        direct_connect_enabled=bool(
+            1
+            if getattr(doc, "direct_connect_enabled", None) is None
+            else doc.direct_connect_enabled
+        ),
+        gateway_mode_enabled=bool(getattr(doc, "gateway_mode_enabled", 0)),
         host=(doc.tally_host or "127.0.0.1").strip(),
         port=cint(doc.tally_port or 9000),
         timeout=cint(doc.timeout_seconds or 30),
@@ -65,4 +96,56 @@ def get_settings() -> IntegrationSettings:
         max_retries=cint(doc.max_retries or 5),
         retry_delay_minutes=cint(doc.retry_delay_minutes or 5),
         exception_user=doc.exception_user or None,
+        contract_version=(getattr(doc, "gateway_contract_version", None) or "1.0").strip(),
+        heartbeat_interval_seconds=cint(
+            getattr(doc, "heartbeat_interval_seconds", None) or 60
+        ),
+        gateway_offline_threshold_seconds=cint(
+            getattr(doc, "gateway_offline_threshold_seconds", None) or 180
+        ),
+        polling_interval_seconds=cint(
+            getattr(doc, "gateway_polling_interval_seconds", None) or 15
+        ),
+        job_lease_seconds=cint(getattr(doc, "job_lease_seconds", None) or 120),
+        maximum_batch_size=cint(getattr(doc, "maximum_batch_size", None) or 10),
+        retry_backoff_multiplier=cint(
+            getattr(doc, "retry_backoff_multiplier", None) or 2
+        ),
+        job_retention_days=cint(getattr(doc, "job_retention_days", None) or 365),
+        log_retention_days=cint(getattr(doc, "log_retention_days", None) or 180),
+        preserve_quotation_name=bool(
+            getattr(doc, "preserve_quotation_name", 1)
+        ),
+        supported_directions=frozenset(
+            value.strip()
+            for value in (
+                getattr(doc, "supported_directions", None) or "ERPNext to Tally"
+            ).splitlines()
+            if value.strip()
+        ),
+        supported_transaction_types=frozenset(
+            value.strip()
+            for value in (
+                getattr(doc, "supported_transaction_types", None)
+                or "Sales Order"
+            ).splitlines()
+            if value.strip()
+        ),
+        custom_payload_fields=tuple(
+            value.strip()
+            for value in (getattr(doc, "custom_payload_fields", None) or "").splitlines()
+            if value.strip()
+        ),
     )
+
+
+def workflow_is_approved(doc, settings: IntegrationSettings) -> bool:
+    """Require the explicit quote approval and, when configured, workflow approval."""
+    if not bool(getattr(doc, "tally_is_approved", 0)) or doc.status == "Lost":
+        return False
+
+    if not settings.approved_states or not doc.meta.has_field("workflow_state"):
+        return True
+
+    workflow_state = (getattr(doc, "workflow_state", None) or "").strip()
+    return workflow_state in settings.approved_states

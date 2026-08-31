@@ -15,17 +15,17 @@ from erpnext_tally_integration.services.logging import create_sync_log
 from erpnext_tally_integration.services.response import parse_export_objects
 from erpnext_tally_integration.services.settings import IntegrationSettings, get_settings
 from erpnext_tally_integration.services.xml_builder import (
-    export_object_xml,
+    export_collection_xml,
     import_master_xml,
 )
 
 
 MASTER_META = {
-    "Customer": {"tally_subtype": "Ledger", "tags": ("LEDGER",)},
-    "Item": {"tally_subtype": "Stock Item", "tags": ("STOCKITEM", "STOCKITEM.LIST")},
-    "UOM": {"tally_subtype": "Unit", "tags": ("UNIT",)},
-    "Warehouse": {"tally_subtype": "Godown", "tags": ("GODOWN",)},
-    "Account": {"tally_subtype": "Ledger", "tags": ("LEDGER",)},
+    "Customer": {"collection": "Ledger", "tags": ("LEDGER",)},
+    "Item": {"collection": "StockItem", "tags": ("STOCKITEM", "STOCKITEM.LIST")},
+    "UOM": {"collection": "Unit", "tags": ("UNIT",)},
+    "Warehouse": {"collection": "Godown", "tags": ("GODOWN",)},
+    "Account": {"collection": "Ledger", "tags": ("LEDGER",)},
 }
 
 
@@ -50,6 +50,18 @@ def display_name(doc, settings: IntegrationSettings) -> str:
     return doc.name.strip()
 
 
+def _tally_uom_values(name: str) -> tuple[str, str]:
+    """Return a Tally-safe unit symbol and formal name."""
+    formal_name = " ".join(
+        part for part in "".join(character if character.isalnum() else " " for character in name).split()
+        if part
+    )
+    symbol = "".join(character for character in name if character.isalnum())
+    if not symbol or not formal_name:
+        frappe.throw(_("UOM {0} has no letters or numbers that Tally can use.").format(name))
+    return symbol, formal_name
+
+
 def mapping_for(doc, settings: IntegrationSettings | None = None):
     settings = settings or get_settings()
     mapping_name = frappe.db.get_value(
@@ -72,8 +84,10 @@ def _customer_address(customer: str) -> dict[str, Any]:
         {"link_doctype": "Customer", "link_name": customer, "parenttype": "Address"},
         "parent",
     )
+    company = get_settings().erpnext_company
+    company_country = frappe.db.get_value("Company", company, "country") if company else None
     if not address_name:
-        return {}
+        return {"country": company_country} if company_country else {}
     address = frappe.get_doc("Address", address_name)
     return {
         "address_lines": [
@@ -82,7 +96,7 @@ def _customer_address(customer: str) -> dict[str, Any]:
             if line
         ],
         "state": address.state,
-        "country": address.country,
+        "country": address.country or company_country,
         "pincode": address.pincode,
         "email": address.email_id,
         "phone": address.phone,
@@ -103,39 +117,60 @@ def master_values(doc, settings: IntegrationSettings) -> dict[str, Any]:
             **address,
         }
     if doc.doctype == "Item":
+        tally_name = name.lstrip("_").strip()
+        if not tally_name:
+            frappe.throw(_("Item {0} has no name that Tally can use.").format(name))
         return {
-            "name": name,
+            "name": tally_name,
             "parent": settings.stock_group,
             "uom": doc.stock_uom,
             "has_batch_no": bool(doc.has_batch_no),
             "has_expiry_date": bool(doc.has_expiry_date),
         }
     if doc.doctype == "UOM":
+        symbol, formal_name = _tally_uom_values(name)
         return {
-            "name": name,
+            "name": symbol,
+            "original_name": formal_name,
             "decimal_places": 0 if getattr(doc, "must_be_whole_number", 0) else 2,
         }
     if doc.doctype == "Warehouse":
         parent = None
         if doc.parent_warehouse:
             parent_doc = frappe.get_doc("Warehouse", doc.parent_warehouse)
-            parent = display_name(parent_doc, settings)
-        return {"name": name, "parent": parent or "Primary"}
+            # ERPNext's top-level "All Warehouses" record is a synthetic tree
+            # root, not a business Godown. Attach its direct children to the
+            # configured Tally root Godown instead of trying to mirror it.
+            parent = (
+                display_name(parent_doc, settings)
+                if parent_doc.parent_warehouse
+                else settings.godown
+            )
+        return {"name": name, "parent": parent}
     if doc.doctype == "Account":
         parent = settings.tax_group
         if doc.root_type == "Income":
             parent = "Sales Accounts"
+        elif doc.name == frappe.db.get_value(
+            "Company", settings.erpnext_company, "round_off_account"
+        ):
+            parent = "Indirect Expenses"
         return {"name": name, "parent": parent, "is_billwise": False}
     frappe.throw(_("Unsupported master type: {0}").format(doc.doctype))
 
 
 def _lookup_tally(client: TallyClient, doc, tally_name: str, settings: IntegrationSettings):
     meta = MASTER_META[doc.doctype]
-    request = export_object_xml(
+    # Collection export is scoped reliably by SVCURRENTCOMPANY. Tally object
+    # export can return a same-named master from another loaded company.
+    request = export_collection_xml(
         settings.company,
-        meta["tally_subtype"],
-        tally_name,
-        ("Name", "MasterID", "GUID", "AlterID", "Parent", "PartyGSTIN", "BaseUnits"),
+        meta["collection"],
+        (
+            "Name", "MasterID", "GUID", "AlterID", "Parent", "PartyGSTIN", "BaseUnits",
+            "Address", "CountryName", "LedStateName", "PinCode", "Email",
+            "LedgerPhone", "LedgerMobile",
+        ),
     )
     response, _duration = client.post(request)
     objects = parse_export_objects(response, meta["tags"])
@@ -195,7 +230,10 @@ def _save_mapping(doc, values, tally, settings, source="ERPNext"):
 def ensure_master(doc, *, queue_entry: str | None = None):
     settings = get_settings()
     existing_mapping = mapping_for(doc, settings)
-    current_name = display_name(doc, settings)
+    values = master_values(doc, settings)
+    current_name = values["name"]
+    client = TallyClient(settings)
+    tally = None
     if existing_mapping:
         if existing_mapping.tally_name != current_name:
             existing_mapping.db_set("status", "Name Mismatch", update_modified=False)
@@ -211,19 +249,75 @@ def ensure_master(doc, *, queue_entry: str | None = None):
                 mapping=existing_mapping.name,
                 recommended_action="Choose which system's name should be applied to both records.",
             )
-        return existing_mapping
+
+        # A mapping is only a local reference; the Tally company may have been
+        # restored, replaced, or had the master deleted since it was recorded.
+        # Verify it before using the name in a voucher and recreate it below if
+        # automatic master creation is enabled.
+        if existing_mapping.status != "Missing in Tally":
+            tally, _lookup_request, _lookup_response = _lookup_tally(
+                client, doc, existing_mapping.tally_name, settings
+            )
+        if tally:
+            _check_existing_signature(doc, values, tally, queue_entry)
+            current_hash = canonical_hash(values)
+            if doc.doctype == "Customer" and existing_mapping.sync_hash != current_hash:
+                request = import_master_xml(
+                    settings.company, doc.doctype, values, action="Alter"
+                )
+                result, duration = client.import_xml(request)
+                create_sync_log(
+                    operation="Update Customer",
+                    direction="ERPNext to Tally",
+                    status="Success",
+                    reference_doctype=doc.doctype,
+                    reference_name=doc.name,
+                    queue_entry=queue_entry,
+                    request_xml=request,
+                    result=result,
+                    duration_ms=duration,
+                )
+                existing_mapping.db_set(
+                    {
+                        "status": "Active",
+                        "sync_hash": current_hash,
+                        "last_synced_at": now_datetime(),
+                        "last_verified_at": now_datetime(),
+                    },
+                    update_modified=False,
+                )
+                return existing_mapping
+            existing_mapping.db_set(
+                {
+                    "status": "Active",
+                    "tally_master_id": tally.get("MASTERID"),
+                    "tally_guid": tally.get("GUID"),
+                    "tally_alter_id": tally.get("ALTERID"),
+                    "last_verified_at": now_datetime(),
+                },
+                update_modified=False,
+            )
+            return existing_mapping
+        existing_mapping.db_set("status", "Missing in Tally", update_modified=False)
 
     if doc.doctype == "Item" and doc.stock_uom:
-        ensure_master(frappe.get_doc("UOM", doc.stock_uom), queue_entry=queue_entry)
+        ensure_configured_stock_group(settings.stock_group, queue_entry)
+        uom_mapping = ensure_master(
+            frappe.get_doc("UOM", doc.stock_uom), queue_entry=queue_entry
+        )
+        values["uom"] = uom_mapping.tally_name
     if doc.doctype == "Warehouse" and doc.parent_warehouse:
-        ensure_master(frappe.get_doc("Warehouse", doc.parent_warehouse), queue_entry=queue_entry)
+        parent_doc = frappe.get_doc("Warehouse", doc.parent_warehouse)
+        if parent_doc.parent_warehouse:
+            ensure_master(parent_doc, queue_entry=queue_entry)
 
-    values = master_values(doc, settings)
-    client = TallyClient(settings)
-    tally, lookup_request, lookup_response = _lookup_tally(client, doc, values["name"], settings)
-    if tally:
-        _check_existing_signature(doc, values, tally, queue_entry)
-        return _save_mapping(doc, values, tally, settings)
+    if not existing_mapping:
+        tally, _lookup_request, _lookup_response = _lookup_tally(
+            client, doc, values["name"], settings
+        )
+        if tally:
+            _check_existing_signature(doc, values, tally, queue_entry)
+            return _save_mapping(doc, values, tally, settings)
 
     if not settings.auto_create_masters:
         block_with_exception(
@@ -257,7 +351,28 @@ def ensure_master(doc, *, queue_entry: str | None = None):
         )
         raise
 
-    log = create_sync_log(
+    tally, _verify_request, _verify_response = _lookup_tally(
+        client, doc, values["name"], settings
+    )
+    if not tally:
+        message = _(
+            "Tally acknowledged {0} '{1}' but did not create it. Check that the required Tally feature is enabled."
+        ).format(doc.doctype, values["name"])
+        create_sync_log(
+            operation=f"Create {doc.doctype}",
+            direction="ERPNext to Tally",
+            status="Failed",
+            reference_doctype=doc.doctype,
+            reference_name=doc.name,
+            queue_entry=queue_entry,
+            request_xml=request,
+            response_xml=result.raw,
+            result=result,
+            error_message=message,
+        )
+        raise TallyImportError(message, result)
+
+    create_sync_log(
         operation=f"Create {doc.doctype}",
         direction="ERPNext to Tally",
         status="Success",
@@ -268,12 +383,64 @@ def ensure_master(doc, *, queue_entry: str | None = None):
         result=result,
         duration_ms=duration,
     )
-    tally = {
-        "NAME": values["name"],
-        "MASTERID": result.last_master_id,
-    }
+    if existing_mapping:
+        existing_mapping.db_set(
+            {
+                "status": "Active",
+                "tally_master_id": tally.get("MASTERID"),
+                "tally_guid": tally.get("GUID"),
+                "tally_alter_id": tally.get("ALTERID"),
+                "sync_hash": canonical_hash(values),
+                "last_synced_at": now_datetime(),
+                "last_verified_at": now_datetime(),
+            },
+            update_modified=False,
+        )
+        return existing_mapping
     mapping = _save_mapping(doc, values, tally, settings)
     return mapping
+
+
+def ensure_configured_stock_group(name: str, queue_entry: str | None = None):
+    settings = get_settings()
+    client = TallyClient(settings)
+    request = export_collection_xml(settings.company, "StockGroup", ("Name", "MasterID"))
+    response, _ = client.post(request)
+    exact = [x for x in parse_export_objects(response, ("STOCKGROUP",)) if x.get("NAME") == name]
+    if exact:
+        return
+
+    request = import_master_xml(
+        settings.company,
+        "Stock Group",
+        {"name": name, "parent": None},
+    )
+    result, duration = client.import_xml(request)
+    create_sync_log(
+        operation="Create Configured Stock Group",
+        direction="ERPNext to Tally",
+        status="Success",
+        queue_entry=queue_entry,
+        request_xml=request,
+        result=result,
+        duration_ms=duration,
+    )
+
+    # Tally can return STATUS=1 with IGNORED=1 when a master was not actually
+    # accepted. Verify its existence before allowing a dependent item import.
+    verify_response, _ = client.post(
+        export_collection_xml(settings.company, "StockGroup", ("Name", "MasterID"))
+    )
+    verified = [
+        x for x in parse_export_objects(verify_response, ("STOCKGROUP",)) if x.get("NAME") == name
+    ]
+    if not verified:
+        raise TallyImportError(
+            _("Tally did not create Stock Group '{0}'. Enable inventory for the Tally company and retry.").format(
+                name
+            ),
+            result,
+        )
 
 
 def ensure_configured_ledger(name: str, parent: str, queue_entry: str | None = None):
@@ -285,7 +452,7 @@ def ensure_configured_ledger(name: str, parent: str, queue_entry: str | None = N
         return ensure_master(frappe.get_doc("Account", account_name), queue_entry=queue_entry)
 
     client = TallyClient(settings)
-    request = export_object_xml(settings.company, "Ledger", name, ("Name", "MasterID"))
+    request = export_collection_xml(settings.company, "Ledger", ("Name", "MasterID"))
     response, _ = client.post(request)
     exact = [x for x in parse_export_objects(response, ("LEDGER",)) if x.get("NAME") == name]
     if exact:

@@ -4,7 +4,7 @@
   "creation": "2026-08-26 00:00:00.000000",
   "doctype": "DocType",
   "engine": "InnoDB",
-  "field_order": ["summary_section", "operation", "direction", "status", "started_at", "duration_ms", "reference_section", "reference_doctype", "reference_name", "queue_entry", "idempotency_key", "result_section", "created_count", "altered_count", "ignored_count", "error_count", "tally_master_id", "tally_voucher_id", "request_section", "request_xml", "response_xml", "error_message"],
+  "field_order": ["summary_section", "operation", "direction", "status", "started_at", "duration_ms", "retention_state", "reference_section", "reference_doctype", "reference_name", "queue_entry", "idempotency_key", "result_section", "created_count", "altered_count", "ignored_count", "error_count", "tally_master_id", "tally_voucher_id", "request_section", "request_xml", "response_xml", "error_message"],
   "fields": [
     {"fieldname": "summary_section", "fieldtype": "Section Break", "label": "Summary"},
     {"fieldname": "operation", "fieldtype": "Data", "in_list_view": 1, "label": "Operation", "reqd": 1},
@@ -12,6 +12,7 @@
     {"fieldname": "status", "fieldtype": "Select", "in_list_view": 1, "label": "Status", "options": "Success\nFailed", "reqd": 1},
     {"fieldname": "started_at", "fieldtype": "Datetime", "label": "Started At"},
     {"fieldname": "duration_ms", "fieldtype": "Int", "label": "Duration (ms)"},
+    {"default": "Active", "fieldname": "retention_state", "fieldtype": "Select", "label": "Retention State", "options": "Active\nRetention Eligible", "read_only": 1},
     {"fieldname": "reference_section", "fieldtype": "Section Break", "label": "Reference"},
     {"fieldname": "reference_doctype", "fieldtype": "Link", "label": "Reference DocType", "options": "DocType"},
     {"fieldname": "reference_name", "fieldtype": "Data", "label": "Reference Name"},

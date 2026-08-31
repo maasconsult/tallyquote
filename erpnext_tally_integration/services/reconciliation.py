@@ -20,8 +20,63 @@ COLLECTIONS = (
     ("UOM", "Unit", ("UNIT",), ("Name", "MasterID", "GUID", "AlterID", "DecimalPlaces")),
     ("Warehouse", "Godown", ("GODOWN",), ("Name", "MasterID", "GUID", "AlterID", "Parent")),
     ("Item", "StockItem", ("STOCKITEM", "STOCKITEM.LIST"), ("Name", "MasterID", "GUID", "AlterID", "Parent", "BaseUnits")),
-    ("Customer", "Ledger", ("LEDGER",), ("Name", "MasterID", "GUID", "AlterID", "Parent", "PartyGSTIN")),
+    (
+        "Customer",
+        "Ledger",
+        ("LEDGER",),
+        (
+            "Name", "MasterID", "GUID", "AlterID", "Parent", "PartyGSTIN",
+            "Address", "CountryName", "LedStateName", "PinCode", "Email",
+            "LedgerPhone", "LedgerMobile",
+        ),
+    ),
 )
+
+
+def _sync_customer_address(customer, tally: dict, settings):
+    country = tally.get("COUNTRYNAME") or frappe.db.get_value(
+        "Company", settings.erpnext_company, "country"
+    )
+    lines = [line.strip() for line in (tally.get("ADDRESS") or "").splitlines() if line.strip()]
+    if not country:
+        return
+
+    address_name = frappe.db.get_value(
+        "Dynamic Link",
+        {"link_doctype": "Customer", "link_name": customer.name, "parenttype": "Address"},
+        "parent",
+    )
+    values = {
+        "address_line1": lines[0] if lines else None,
+        "address_line2": ", ".join(lines[1:-1]) if len(lines) > 2 else None,
+        "city": lines[-1] if len(lines) > 1 else tally.get("LEDSTATENAME") or "Not Specified",
+        "state": tally.get("LEDSTATENAME"),
+        "pincode": tally.get("PINCODE"),
+        "country": country,
+        "email_id": tally.get("EMAIL"),
+        "phone": tally.get("LEDGERPHONE") or tally.get("LEDGERMOBILE"),
+    }
+    if address_name:
+        address = frappe.get_doc("Address", address_name)
+        changed = False
+        for fieldname, value in values.items():
+            if value and not address.get(fieldname):
+                address.set(fieldname, value)
+                changed = True
+        if changed:
+            address.save(ignore_permissions=True)
+        return
+
+    frappe.get_doc(
+        {
+            "doctype": "Address",
+            "address_title": customer.customer_name,
+            "address_type": "Billing",
+            "address_line1": values["address_line1"] or customer.customer_name,
+            **{key: value for key, value in values.items() if key != "address_line1"},
+            "links": [{"link_doctype": "Customer", "link_name": customer.name}],
+        }
+    ).insert(ignore_permissions=True)
 
 
 def _erp_candidates(master_type: str, tally: dict, settings) -> list[str]:
@@ -50,20 +105,34 @@ def _ensure_uom(name: str):
     return frappe.get_doc("UOM", name)
 
 
+def _leaf_default(doctype: str, configured: str | None, preferred: str) -> str:
+    for candidate in (configured, preferred):
+        if candidate and frappe.db.get_value(doctype, candidate, "is_group") == 0:
+            return candidate
+    value = frappe.db.get_value(doctype, {"is_group": 0}, "name", order_by="lft asc")
+    if not value:
+        frappe.throw(_("Create a non-group {0} before pulling Tally masters.").format(doctype))
+    return value
+
+
 def _create_erp_master(master_type: str, tally: dict, settings):
     name = tally["NAME"]
     if master_type == "UOM":
         return _ensure_uom(name)
     if master_type == "Customer":
         selling = frappe.get_single("Selling Settings")
+        company_country = frappe.db.get_value("Company", settings.erpnext_company, "country")
         doc = frappe.get_doc(
             {
                 "doctype": "Customer",
                 "customer_name": name,
                 "customer_type": "Company",
-                "customer_group": getattr(selling, "customer_group", None)
-                or "All Customer Groups",
-                "territory": getattr(selling, "territory", None) or "All Territories",
+                "customer_group": _leaf_default(
+                    "Customer Group", getattr(selling, "customer_group", None), "Commercial"
+                ),
+                "territory": _leaf_default(
+                    "Territory", getattr(selling, "territory", None), company_country or ""
+                ),
                 "tax_id": tally.get("PARTYGSTIN"),
             }
         )
@@ -121,6 +190,8 @@ def _reconcile_object(master_type: str, tally: dict, settings):
         )
     if mapping_name:
         mapping = frappe.get_doc("Tally Master Mapping", mapping_name)
+        if mapping.status == "Disabled":
+            return
         if mapping.tally_name != tally["NAME"]:
             mapping.db_set("status", "Name Mismatch", update_modified=False)
             create_exception(
@@ -144,6 +215,17 @@ def _reconcile_object(master_type: str, tally: dict, settings):
                 },
                 update_modified=False,
             )
+            if master_type == "Customer" and frappe.db.exists(
+                "Customer", mapping.erpnext_name
+            ):
+                previous_flag = getattr(frappe.flags, "in_tally_sync", False)
+                frappe.flags.in_tally_sync = True
+                try:
+                    _sync_customer_address(
+                        frappe.get_doc("Customer", mapping.erpnext_name), tally, settings
+                    )
+                finally:
+                    frappe.flags.in_tally_sync = previous_flag
         return
 
     candidates = _erp_candidates(master_type, tally, settings)
@@ -166,6 +248,8 @@ def _reconcile_object(master_type: str, tally: dict, settings):
             if candidates
             else _create_erp_master(master_type, tally, settings)
         )
+        if master_type == "Customer":
+            _sync_customer_address(erp_doc, tally, settings)
     finally:
         frappe.flags.in_tally_sync = previous_flag
     values = master_values(erp_doc, settings)
@@ -174,27 +258,52 @@ def _reconcile_object(master_type: str, tally: dict, settings):
 
 def pull_tally_masters():
     settings = get_settings()
-    if not (settings.enabled and settings.master_sync_enabled and settings.pull_from_tally):
+    if not (
+        settings.enabled
+        and settings.direct_connect_enabled
+        and settings.master_sync_enabled
+        and settings.pull_from_tally
+    ):
         return
     client = TallyClient(settings)
+    stats = {"processed": 0, "failed": 0}
     for master_type, collection, tags, fields in COLLECTIONS:
         request = export_collection_xml(settings.company, collection, fields)
         try:
             response, _duration = client.post(request)
             for tally in parse_export_objects(response, tags):
-                _reconcile_object(master_type, tally, settings)
-            frappe.db.commit()
+                try:
+                    _reconcile_object(master_type, tally, settings)
+                    frappe.db.commit()
+                    stats["processed"] += 1
+                except Exception:
+                    frappe.db.rollback()
+                    stats["failed"] += 1
+                    frappe.log_error(
+                        title=f"Tally {master_type} pull failed: {tally.get('NAME', '(unknown)')}",
+                        message=frappe.get_traceback(),
+                    )
         except Exception:
             frappe.db.rollback()
+            stats["failed"] += 1
             frappe.log_error(
                 title=f"Tally {master_type} pull failed",
                 message=frappe.get_traceback(),
             )
+    return stats
+
+
+def run_manual_sync():
+    from erpnext_tally_integration.services.queue import process_pending_entries
+
+    stats = pull_tally_masters()
+    process_pending_entries()
+    return stats
 
 
 def run_name_sanity_check():
     settings = get_settings()
-    if not settings.enabled:
+    if not (settings.enabled and settings.direct_connect_enabled):
         return
     mappings = frappe.get_all(
         "Tally Master Mapping",
@@ -230,4 +339,3 @@ def run_name_sanity_check():
                 tally_name=mapping.tally_name,
                 mapping=mapping.name,
             )
-

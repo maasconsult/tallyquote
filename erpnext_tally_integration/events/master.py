@@ -14,21 +14,22 @@ def after_insert(doc, method=None):
     if _skip():
         return
     settings = get_settings()
-    if settings.enabled and settings.master_sync_enabled:
-        enqueue_master(doc.doctype, doc.name)
+    if settings.enabled and settings.direct_connect_enabled and settings.master_sync_enabled:
+        enqueue_master(doc.doctype, doc.name, force=True)
 
 
 def on_update(doc, method=None):
     if _skip() or doc.is_new():
         return
     settings = get_settings()
-    if not settings.enabled or not settings.master_sync_enabled:
+    if not settings.enabled or not settings.direct_connect_enabled or not settings.master_sync_enabled:
         return
     mapping = mapping_for(doc, settings)
     if not mapping:
         return
     current_name = display_name(doc, settings)
     if mapping.tally_name == current_name:
+        enqueue_master(doc.doctype, doc.name, force=True)
         return
     mapping.db_set("status", "Name Mismatch", update_modified=False)
     create_exception(
@@ -63,4 +64,3 @@ def on_trash(doc, method=None):
         mapping=mapping.name,
         recommended_action="Delete or disable the master in TallyPrime, then resolve this exception.",
     )
-
